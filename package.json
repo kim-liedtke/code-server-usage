@@ -1,0 +1,12 @@
+{
+  "name": "code-server-usage",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run && scripts/sync-core.sh --check && claude plugin test claude/code-server-usage"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  }
+}

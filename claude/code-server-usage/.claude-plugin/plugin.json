@@ -1,0 +1,1 @@
+{ "name": "code-server-usage", "version": "0.1.0", "description": "Shows your memory use against your limit, and the server's RAM and swap, in the status line." }
