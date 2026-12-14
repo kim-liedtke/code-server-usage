@@ -30,8 +30,8 @@ export function parseLimit(memoryHigh: string): number | null {
   return memoryHigh.trim() !== "" && Number.isFinite(value) ? value : null
 }
 
-function field(text: string, name: string): number {
-  const match = text.match(new RegExp(`^${name}:\\s+(\\d+)`, "m"))
+function field(text: string, name: string, separator = ":"): number {
+  const match = text.match(new RegExp(`^${name}${separator}\\s*(\\d+)`, "m"))
   return match ? Number(match[1]) : 0
 }
 
@@ -90,6 +90,13 @@ async function attempt(read: Reader, path: string): Promise<string | null> {
   }
 }
 
+async function used(read: Reader, cgroup: string): Promise<number | null> {
+  const current = parseLimit((await attempt(read, `${CGROUP_ROOT}${cgroup}/memory.current`)) ?? "")
+  if (current === null) return null
+  const cache = field((await attempt(read, `${CGROUP_ROOT}${cgroup}/memory.stat`)) ?? "", "inactive_file", " ")
+  return Math.max(0, current - cache)
+}
+
 async function own(read: Reader): Promise<Pick<Usage, "ownBytes" | "limitBytes">> {
   const path = cgroupPath((await attempt(read, "/proc/self/cgroup")) ?? "")
   if (path === null) return { ownBytes: null, limitBytes: null }
@@ -97,12 +104,11 @@ async function own(read: Reader): Promise<Pick<Usage, "ownBytes" | "limitBytes">
   for (const cgroup of chain) {
     const limitBytes = parseLimit((await attempt(read, `${CGROUP_ROOT}${cgroup}/memory.high`)) ?? "")
     if (limitBytes === null) continue
-    const current = parseLimit((await attempt(read, `${CGROUP_ROOT}${cgroup}/memory.current`)) ?? "")
+    const current = await used(read, cgroup)
     return { ownBytes: current, limitBytes: current === null ? null : limitBytes }
   }
   const nearest = chain[0]
-  const current = nearest ? parseLimit((await attempt(read, `${CGROUP_ROOT}${nearest}/memory.current`)) ?? "") : null
-  return { ownBytes: current, limitBytes: null }
+  return { ownBytes: nearest ? await used(read, nearest) : null, limitBytes: null }
 }
 
 export async function sample(read: Reader): Promise<Usage> {

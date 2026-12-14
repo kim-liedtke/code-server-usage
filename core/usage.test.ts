@@ -71,3 +71,14 @@ test("sample without any limit reports the nearest cgroup", async () => {
   }))
   expect(u.ownBytes).toBe(1073741824); expect(u.limitBytes).toBeNull()
 })
+test("sample leaves inactive file cache out of the own usage", async () => {
+  const { sample } = await import("./usage")
+  const u = await sample(reader({
+    "/proc/self/cgroup": "0::/a\n",
+    "/sys/fs/cgroup/a/memory.high": "8589934592\n",
+    "/sys/fs/cgroup/a/memory.current": "3000000000\n",
+    "/sys/fs/cgroup/a/memory.stat": "anon 1500000000\nfile 1400000000\ninactive_file 1000000000\nactive_file 400000000\n",
+    "/proc/meminfo": MEMINFO,
+  }))
+  expect(u.ownBytes).toBe(2000000000)
+})
