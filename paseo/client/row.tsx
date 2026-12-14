@@ -1,12 +1,14 @@
 import { type PluginPopoverProps, type PluginSidebarItemProps, useSubscription } from "@getpaseo/plugin/client";
 import { SidebarRow, useToast } from "@getpaseo/plugin/client/ui";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { usageWatch } from "../shared/contract";
 import { formatUsage, type Usage, type Warned, warnings } from "../shared/usage";
 
 const GB = 2 ** 30;
+const RETRY_MS = 15000;
 let latest: Usage | null = null;
+const warnedByHost = new Map<string, Warned>();
 
 function own(usage: Usage | null): string {
   if (!usage || usage.ownBytes === null) return "n/a";
@@ -32,22 +34,28 @@ function Details({ theme }: PluginPopoverProps) {
   );
 }
 
-export function UsageRow({ openPopover }: PluginSidebarItemProps) {
+export function UsageRow({ openPopover, host }: PluginSidebarItemProps) {
   const [usage, setUsage] = useState<Usage | null>(null);
-  const warned = useRef<Warned>({ own: false, ram: false, swap: false });
+  const [attempt, setAttempt] = useState(0);
   const toast = useToast();
   const onEvent = useCallback(
     (event: Usage) => {
       latest = event;
       setUsage(event);
-      const { next, messages } = warnings(event, warned.current);
-      warned.current = next;
+      const previous = warnedByHost.get(host.id) ?? { own: false, ram: false, swap: false };
+      const { next, messages } = warnings(event, previous);
+      warnedByHost.set(host.id, next);
       for (const message of messages) toast.show(message, { variant: "warning", durationMs: 8000 });
     },
-    [toast],
+    [toast, host.id],
   );
-  const subscription = useSubscription(usageWatch, {}, onEvent);
-  const live = usage !== null && (subscription.status === "live" || subscription.status === "connecting");
-  const label = live ? formatUsage(usage) : "RAM n/a";
+  const subscription = useSubscription(usageWatch, { attempt }, onEvent);
+  const stopped = subscription.status === "error" || subscription.status === "closed";
+  useEffect(() => {
+    if (!stopped) return;
+    const timer = setTimeout(() => setAttempt((n) => n + 1), RETRY_MS);
+    return () => clearTimeout(timer);
+  }, [stopped, attempt]);
+  const label = usage !== null && !stopped ? formatUsage(usage) : "RAM n/a";
   return <SidebarRow icon="Gauge" label={label} onPress={() => openPopover(Details)} />;
 }

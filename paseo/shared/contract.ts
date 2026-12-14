@@ -10,6 +10,6 @@ export const usageSchema = z.object({
 
 export const usageWatch = defineSubscription({
   name: "usage.watch",
-  input: z.object({}),
+  input: z.object({ attempt: z.number() }),
   event: usageSchema,
 });

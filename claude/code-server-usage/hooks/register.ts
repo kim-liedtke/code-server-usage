@@ -13,7 +13,7 @@ export const register: Register = on => {
       $.ui.status(formatUsage(usage))
       const { next: state, messages } = warnings(usage, warned)
       warned = state
-      for (const message of messages) $.ui.toast(message, { key: 'code-server-usage', timeoutMs: 10000 })
+      for (const message of messages) $.ui.toast(message, { timeoutMs: 10000 })
     }
     await tick()
     $.clock.every(REFRESH_MS, () => void tick())

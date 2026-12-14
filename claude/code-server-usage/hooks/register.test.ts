@@ -41,3 +41,19 @@ test('unreadable cgroup files leave the server part', async ($, on) => {
 
   expect(shown[0]).toBe('RAM n/a · server 49% · swap 25%')
 })
+
+test('a crossed threshold raises a toast the engine accepts', async ($, on) => {
+  const toasts: { text: string; key?: string; place?: string }[] = []
+  on('fs.read', (_, e) => {
+    if (e.path !== '/proc/meminfo') throw new Error('ENOENT')
+    return { value: 'MemTotal: 1000 kB\nMemAvailable: 50 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n' }
+  })
+  on('ui.status', () => ({ value: undefined }))
+  on('ui.toast', (_, e) => { toasts.push(e); return { value: undefined } })
+  on('clock.every', () => ({ value: undefined }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+
+  expect(toasts.map(t => t.text)).toEqual(['Server RAM is 95% used.'])
+})
