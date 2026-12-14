@@ -1,40 +1,7 @@
 import type { Register } from 'claude-code'
 import {
-  ancestors, cgroupPath, formatUsage, parseLimit, parseMeminfo, warnings, REFRESH_MS,
-  type Usage, type Warned,
+  formatUsage, sample, warnings, REFRESH_MS, type Reader, type Warned,
 } from './usage'
-
-type Reader = (path: string) => Promise<string>
-
-const ROOT = '/sys/fs/cgroup'
-
-async function attempt(read: Reader, path: string): Promise<string | null> {
-  try {
-    return await read(path)
-  } catch {
-    return null
-  }
-}
-
-async function own(read: Reader): Promise<{ ownBytes: number | null; limitBytes: number | null }> {
-  const path = cgroupPath((await attempt(read, '/proc/self/cgroup')) ?? '')
-  if (path === null) return { ownBytes: null, limitBytes: null }
-  const chain = ancestors(path)
-  for (const cgroup of chain) {
-    const limitBytes = parseLimit((await attempt(read, `${ROOT}${cgroup}/memory.high`)) ?? '')
-    if (limitBytes === null) continue
-    const current = parseLimit((await attempt(read, `${ROOT}${cgroup}/memory.current`)) ?? '')
-    return { ownBytes: current, limitBytes: current === null ? null : limitBytes }
-  }
-  const nearest = chain[0]
-  const current = nearest ? parseLimit((await attempt(read, `${ROOT}${nearest}/memory.current`)) ?? '') : null
-  return { ownBytes: current, limitBytes: null }
-}
-
-export async function sample(read: Reader): Promise<Usage> {
-  const server = parseMeminfo((await attempt(read, '/proc/meminfo')) ?? '')
-  return { ...(await own(read)), ...server }
-}
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {

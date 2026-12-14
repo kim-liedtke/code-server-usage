@@ -39,3 +39,35 @@ test("warnings fire once per crossing", () => {
 test("no own warning without a limit", () => {
   expect(warnings({ ownBytes: 50 * GB, limitBytes: null, ramPct: 10, swapPct: 0 }, none).messages).toHaveLength(0)
 })
+
+const MEMINFO = "MemTotal: 1000 kB\nMemAvailable: 510 kB\nSwapTotal: 200 kB\nSwapFree: 150 kB\n"
+function reader(files: Record<string, string>) {
+  return async (path: string) => {
+    if (!(path in files)) throw new Error("ENOENT")
+    return files[path]
+  }
+}
+test("sample uses the nearest cgroup with a limit", async () => {
+  const { sample } = await import("./usage")
+  const u = await sample(reader({
+    "/proc/self/cgroup": "0::/user.slice/user-1012.slice/session-3.scope\n",
+    "/sys/fs/cgroup/user.slice/user-1012.slice/session-3.scope/memory.high": "max\n",
+    "/sys/fs/cgroup/user.slice/user-1012.slice/session-3.scope/memory.current": "1000\n",
+    "/sys/fs/cgroup/user.slice/user-1012.slice/memory.high": "8589934592\n",
+    "/sys/fs/cgroup/user.slice/user-1012.slice/memory.current": "3328599654\n",
+    "/proc/meminfo": MEMINFO,
+  }))
+  expect(u).toEqual({ ownBytes: 3328599654, limitBytes: 8589934592, ramPct: 49, swapPct: 25 })
+})
+test("sample without readable cgroup files keeps the server part", async () => {
+  const { sample } = await import("./usage")
+  expect(await sample(reader({ "/proc/meminfo": MEMINFO }))).toEqual({ ownBytes: null, limitBytes: null, ramPct: 49, swapPct: 25 })
+})
+test("sample without any limit reports the nearest cgroup", async () => {
+  const { sample } = await import("./usage")
+  const u = await sample(reader({
+    "/proc/self/cgroup": "0::/a/b\n", "/sys/fs/cgroup/a/b/memory.high": "max\n", "/sys/fs/cgroup/a/memory.high": "max\n",
+    "/sys/fs/cgroup/a/b/memory.current": "1073741824\n", "/proc/meminfo": MEMINFO,
+  }))
+  expect(u.ownBytes).toBe(1073741824); expect(u.limitBytes).toBeNull()
+})
