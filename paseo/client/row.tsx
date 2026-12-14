@@ -16,7 +16,7 @@ function own(usage: Usage | null): string {
   return usage.limitBytes === null ? `${used} GB` : `${used} of ${(usage.limitBytes / GB).toFixed(0)} GB`;
 }
 
-function Details({ theme }: PluginPopoverProps) {
+function Details({ theme, host }: PluginPopoverProps) {
   const rows: [string, string][] = [
     ["Your memory", own(latest)],
     ["Server RAM used", latest ? `${latest.ramPct}%` : "n/a"],
@@ -24,6 +24,7 @@ function Details({ theme }: PluginPopoverProps) {
   ];
   return (
     <View style={{ padding: 16, gap: 8 }}>
+      <Text style={{ color: theme.colors.foreground, fontWeight: "600" }}>{host.label}</Text>
       {rows.map(([label, value]) => (
         <View key={label} style={{ flexDirection: "row", justifyContent: "space-between", gap: 24 }}>
           <Text style={{ color: theme.colors.foregroundMuted }}>{label}</Text>
