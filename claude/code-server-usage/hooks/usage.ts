@@ -1,0 +1,79 @@
+export type Usage = { ownBytes: number | null; limitBytes: number | null; ramPct: number; swapPct: number }
+export type Warned = { own: boolean; ram: boolean; swap: boolean }
+
+export const REFRESH_MS = 15000
+export const OWN_WARN_PCT = 80
+export const RAM_WARN_PCT = 90
+export const SWAP_WARN_PCT = 50
+
+const GB = 2 ** 30
+
+export function cgroupPath(procSelfCgroup: string): string | null {
+  for (const line of procSelfCgroup.split("\n")) {
+    if (line.startsWith("0::")) {
+      const path = line.slice(3).trim()
+      return path === "" ? null : path
+    }
+  }
+  return null
+}
+
+export function ancestors(path: string): string[] {
+  const parts = path.split("/").filter(Boolean)
+  const out: string[] = []
+  for (let n = parts.length; n > 0; n--) out.push("/" + parts.slice(0, n).join("/"))
+  return out
+}
+
+export function parseLimit(memoryHigh: string): number | null {
+  const value = Number(memoryHigh.trim())
+  return memoryHigh.trim() !== "" && Number.isFinite(value) ? value : null
+}
+
+function field(text: string, name: string): number {
+  const match = text.match(new RegExp(`^${name}:\\s+(\\d+)`, "m"))
+  return match ? Number(match[1]) : 0
+}
+
+function pct(part: number, whole: number): number {
+  return whole > 0 ? Math.round((part / whole) * 100) : 0
+}
+
+export function parseMeminfo(text: string): { ramPct: number; swapPct: number } {
+  const total = field(text, "MemTotal")
+  const swapTotal = field(text, "SwapTotal")
+  return {
+    ramPct: pct(total - field(text, "MemAvailable"), total),
+    swapPct: pct(swapTotal - field(text, "SwapFree"), swapTotal),
+  }
+}
+
+function gb(bytes: number): string {
+  return (bytes / GB).toFixed(1).replace(/\.0$/, "")
+}
+
+export function formatUsage(u: Usage): string {
+  const own =
+    u.ownBytes === null ? "RAM n/a"
+    : u.limitBytes === null ? `RAM ${gb(u.ownBytes)} GB`
+    : `RAM ${gb(u.ownBytes)} / ${gb(u.limitBytes)} GB`
+  return `${own} · server ${u.ramPct}% · swap ${u.swapPct}%`
+}
+
+export function warnings(u: Usage, previous: Warned): { next: Warned; messages: string[] } {
+  const ownPct =
+    u.ownBytes !== null && u.limitBytes !== null && u.limitBytes > 0
+      ? Math.round((u.ownBytes / u.limitBytes) * 1000) / 10
+      : null
+  const next: Warned = {
+    own: ownPct !== null && ownPct >= OWN_WARN_PCT,
+    ram: u.ramPct >= RAM_WARN_PCT,
+    swap: u.swapPct >= SWAP_WARN_PCT,
+  }
+  const messages: string[] = []
+  if (next.own && !previous.own && u.ownBytes !== null && u.limitBytes !== null)
+    messages.push(`Your memory use is at ${gb(u.ownBytes)} of ${gb(u.limitBytes)} GB. Above the limit your processes are slowed down.`)
+  if (next.ram && !previous.ram) messages.push(`Server RAM is ${u.ramPct}% used.`)
+  if (next.swap && !previous.swap) messages.push(`Server swap is ${u.swapPct}% used.`)
+  return { next, messages }
+}

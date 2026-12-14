@@ -1,0 +1,11 @@
+{
+  "name": "code-server",
+  "owner": { "name": "Kim Liedtke" },
+  "plugins": [
+    {
+      "name": "code-server-usage",
+      "source": "./claude/code-server-usage",
+      "description": "Shows your memory use against your limit, and the server's RAM and swap, in the status line."
+    }
+  ]
+}
