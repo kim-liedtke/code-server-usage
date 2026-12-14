@@ -2,7 +2,7 @@
   "id": "resource-usage",
   "media": [],
   "requirements": {
-    "paseo": ">=0.21.3"
+    "paseo": ">=0.20.0"
   },
   "name": "Resource usage",
   "description": "Shows your memory use against your limit, and the RAM and swap of the server, in the sidebar."
